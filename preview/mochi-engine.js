@@ -1557,6 +1557,7 @@ export function createMochiCat(container, initialOptions = {}) {
     groomBlend: 0,
     daydreamBlend: 0,
     comboBlend: 0,
+    mouseBlend: 0,
     lean: { val: 0, vel: 0 },
     torsoYaw: { val: 0, vel: 0 },
     headTilt: { val: 0, vel: 0 },
@@ -1665,9 +1666,11 @@ export function createMochiCat(container, initialOptions = {}) {
     }
 
     // Slight torso lean, bounce impulse, and key-tracking eye glance target!
-    state.typingSideBias = screenSide === 'right' ? 1 : -1;
+    // Smoothly balance typingSideBias when both hands are typing rapidly so torso doesn't whip left-right
+    const bothHandsActive = (now - state.leftHandTypingAt < 260) && (now - state.rightHandTypingAt < 260);
+    state.typingSideBias = bothHandsActive ? 0 : (screenSide === 'right' ? 1 : -1);
     state.lastKeyGaze.set(clamp(keyObj.p.x * 0.72, -0.88, 0.88), clamp(-0.52 + (keyObj.p.z - 1.32) * 0.28, -0.72, -0.28), 0);
-    state.bounce.vel -= 0.36;
+    state.bounce.vel -= 0.24;
     if (screenSide === 'right' && mouseEngaged && opts.showMouse) {
       setStatus('WASD + Mouse combo mode 🎮');
     } else {
@@ -2021,9 +2024,9 @@ export function createMochiCat(container, initialOptions = {}) {
     const rightHandHoldingKey = heldBySide.left.length > 0; // screen-left = user's right hand
     const leftHandHoldingKey = heldBySide.right.length > 0; // screen-right = user's left hand
     // Release mouse cleanly ~1.35s after last mouse movement/click/scroll, AND never snap back to mouse
-    // after the right hand moved to the keyboard unless the mouse is actually used again!
+    // while the right hand is actively typing unless a mouse button is actually pressed!
     const mouseRecent = (now - state.mouseAt < 1350) || state.mouseDown;
-    const mouseAfterRightKey = state.mouseDown || (state.mouseAt >= state.rightHandTypingAt);
+    const mouseAfterRightKey = state.mouseDown || (state.mouseAt >= state.rightHandTypingAt && (now - state.rightHandTypingAt > 650));
     const mouseActive = opts.showMouse && mouseRecent && mouseAfterRightKey && !rightHandHoldingKey && !sleeping && !state.petting && !grooming;
     const leftTypingRecent = leftHandHoldingKey || (now - state.leftHandTypingAt < 1150 && !sleeping);
     const comboActive = mouseActive && leftTypingRecent && opts.showKeyboard;
@@ -2037,6 +2040,7 @@ export function createMochiCat(container, initialOptions = {}) {
     state.groomBlend += ((grooming ? 1 : 0) - state.groomBlend) * ease(6.0);
     state.daydreamBlend += ((daydreaming ? 1 : 0) - state.daydreamBlend) * ease(3.5);
     state.comboBlend += ((comboActive ? 1 : 0) - state.comboBlend) * ease(7.5);
+    state.mouseBlend += ((mouseActive ? 1 : 0) - state.mouseBlend) * ease(10.0);
 
     // Wake-up cute gentle head shake (smooth sine-in/out envelope, never jerky!)
     const wakeAge = (now - state.wakeShakeAt) / 1000;
@@ -2261,7 +2265,7 @@ export function createMochiCat(container, initialOptions = {}) {
     for (const [side, p] of Object.entries(paws)) {
       const sign = side === 'left' ? -1 : 1;
       const age = (now - p.tapAt) / 1000;
-      const tapDur = 0.135;
+      const tapDur = 0.095;
       const isTap = age >= 0 && age < tapDur;
 
       if (p.pendingChip && age >= tapDur * 0.65) {
@@ -2274,9 +2278,12 @@ export function createMochiCat(container, initialOptions = {}) {
         const u = clamp(age / tapDur, 0, 1);
         const smooth = 1 - Math.pow(1 - u, 3);
         p.pos.lerpVectors(p.from, p.goal, smooth);
-        // Snappy spring-like arc peak (slightly lower/faster in combo mode!)
-        p.pos.y += Math.sin(u * Math.PI) * (comboActive ? 0.30 : 0.40);
-        p.squash = u > 0.72 ? Math.sin(((u - 0.72) / 0.28) * Math.PI) * 0.18 : 0;
+        // Grounded snappy hop: scale down arc if paw is already elevated from rapid typing so it never flails!
+        const baseArc = comboActive ? 0.22 : 0.26;
+        const elevPenalty = Math.max(0, p.from.y - 0.36) * 0.55;
+        const hop = Math.max(0.08, baseArc - elevPenalty);
+        p.pos.y += Math.sin(u * Math.PI) * hop;
+        p.squash = u > 0.70 ? Math.sin(((u - 0.70) / 0.30) * Math.PI) * 0.16 : 0;
       } else if ((sideHoldingKey || (p.held && now - state.typingAt < 2500)) && opts.showKeyboard) {
         p.pos.lerp(p.goal, ease(24));
         p.squash += (0.09 - p.squash) * ease(18);
@@ -2300,12 +2307,12 @@ export function createMochiCat(container, initialOptions = {}) {
         p.pos.lerp(tmp, ease(13));
         p.squash += (0 - p.squash) * ease(12);
       } else {
-        const readyHover = typingRecent && opts.showKeyboard && !mouseActive;
+        const readyHover = typingRecent && opts.showKeyboard && (side === 'right' || !mouseActive);
         const restX = sign * (readyHover ? 0.44 : 0.45);
-        const restY = readyHover ? 0.56 : 0.23;
-        const restZ = readyHover ? 1.24 : lerp(0.68, 0.74, state.sleepBlend);
+        const restY = readyHover ? 0.50 : 0.23;
+        const restZ = readyHover ? 1.20 : lerp(0.68, 0.74, state.sleepBlend);
         tmp.set(restX, restY, restZ);
-        p.pos.lerp(tmp, ease(8.5));
+        p.pos.lerp(tmp, ease(10.5));
         p.squash += (0 - p.squash) * ease(12);
       }
 
@@ -2316,9 +2323,9 @@ export function createMochiCat(container, initialOptions = {}) {
       // Rotate paw upward during grooming to show cute pink toe beans!
       const groomPitch = side === 'right' ? -state.groomBlend * 1.15 : 0;
       const groomRoll = side === 'right' ? state.groomBlend * 0.38 : 0;
-      const clickRoll = side === 'left' && mouseActive ? (rightDepress * 0.16 - leftDepress * 0.16) : 0;
-      const tapPitch = isTap ? Math.sin((age / tapDur) * Math.PI) * 0.32 : 0;
-      const pawYaw = side === 'left' && mouseActive ? -0.16 : side === 'right' && comboActive ? 0.12 : 0;
+      const clickRoll = side === 'left' ? state.mouseBlend * (rightDepress * 0.16 - leftDepress * 0.16) : 0;
+      const tapPitch = isTap ? Math.sin((age / tapDur) * Math.PI) * 0.24 : 0;
+      const pawYaw = side === 'left' ? state.mouseBlend * -0.16 : state.comboBlend * 0.12;
       p.group.rotation.set(groomPitch + tapPitch, pawYaw, groomRoll + clickRoll);
 
       // Smooth IK-like Arm Tube from Shoulder tucked inside Torso to Wrist
@@ -2332,11 +2339,11 @@ export function createMochiCat(container, initialOptions = {}) {
       p.curve.v1.x += sign * 0.14;
       p.curve.v1.y -= 0.04;
       p.curve.v1.z += 0.16;
-      if (side === 'left' && mouseActive) {
-        // Cozy soft-curved elbow arc resting naturally onto the mouse (not a stiff straight diagonal!)
-        p.curve.v1.x -= 0.18 + state.comboBlend * 0.04;
-        p.curve.v1.y -= 0.22;
-        p.curve.v1.z += 0.16;
+      if (side === 'left' && state.mouseBlend > 0.01 && !isTap && !sideHoldingKey) {
+        // Smoothly blended ergonomic elbow arc onto the mouse (zero sudden jump!)
+        p.curve.v1.x -= state.mouseBlend * (0.18 + state.comboBlend * 0.04);
+        p.curve.v1.y -= state.mouseBlend * 0.22;
+        p.curve.v1.z += state.mouseBlend * 0.16;
       }
       if (side === 'right' && state.comboBlend > 0.01) {
         // Alert bent elbow over WASD keys in combo mode
