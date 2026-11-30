@@ -11,21 +11,25 @@ permissions:
 
 jobs:
   build:
+    name: Build (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            cmd: npm run dist:mac
+          - label: macOS
+            os: macos-latest
+            cmd: npx electron-builder --mac --publish never
             files: |
               release/*.dmg
               release/*.zip
-          - os: windows-latest
-            cmd: npm run dist:win
+          - label: Windows
+            os: windows-latest
+            cmd: npx electron-builder --win --publish never
             files: |
               release/*.exe
-          - os: ubuntu-latest
-            cmd: npx electron-builder --linux
+          - label: Linux
+            os: ubuntu-latest
+            cmd: npx electron-builder --linux --publish never
             files: |
               release/*.AppImage
               release/*.tar.gz
@@ -45,5 +49,5 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
         with:
-          name: mochi-${{ matrix.os }}
+          name: mochi-${{ matrix.label }}
           path: ${{ matrix.files }}
