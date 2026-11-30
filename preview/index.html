@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:">
+  <title>Mochi · A 3D Desktop Cat That Types Along With You</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong>Mochi</strong>
+      <span>a tiny 3D desk cat that types and clicks along with you</span>
+    </div>
+    <div class="header-right">
+      <span class="badge" id="coat-badge">CALICO · 3D</span>
+      <div class="bg-swatches" aria-label="Stage theme">
+        <button type="button" class="swatch dark active" data-bg="dark" aria-label="Dark studio background" aria-pressed="true"></button>
+        <button type="button" class="swatch light" data-bg="light" aria-label="Warm paper background" aria-pressed="false"></button>
+        <button type="button" class="swatch yellow" data-bg="yellow" aria-label="Sunny desk background" aria-pressed="false"></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage-glow" aria-hidden="true"></div>
+    <div id="stage" aria-label="Interactive 3D Mochi cat responding to keyboard, mouse, and head pets"></div>
+    <div id="error" hidden></div>
+  </main>
+
+  <footer>
+    <div class="status-row">
+      <p id="status" role="status">Type anything, move your mouse, or pet Mochi’s head</p>
+      <div class="hint-keys" aria-hidden="true">
+        <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="controls" aria-label="Quick actions">
+        <button type="button" id="demo">Watch typing</button>
+        <button type="button" id="combo">WASD + Mouse</button>
+        <button type="button" id="groom">Groom paw</button>
+        <button type="button" id="daydream">Daydream</button>
+        <button type="button" id="nap">Nap</button>
+        <button type="button" id="wake">Wake up</button>
+        <span class="divider"></span>
+        <button type="button" id="privacy" aria-pressed="false">Privacy Mode</button>
+      </div>
+
+      <div class="picker-row">
+        <span class="picker-label">Coat</span>
+        <div class="coats" id="coats" aria-label="Choose cat coat"></div>
+      </div>
+
+      <div class="picker-row">
+        <span class="picker-label">Desk</span>
+        <div class="kb-themes" id="key-themes" aria-label="Choose keyboard and mouse theme"></div>
+      </div>
+    </div>
+
+    <small>100% local on your machine · Keystrokes live only in memory to animate paws and are never logged, saved, or uploaded.</small>
+  </footer>
+
+  <script src="bundle.js"></script>
+</body>
+</html>

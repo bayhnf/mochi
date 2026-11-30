@@ -1,0 +1,3 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {approach,tapAge,armPath}=require('../app/motion.js');
+test('motion converges identically at 30 and 60 fps',()=>{let a=0,b=0;for(let i=0;i<30;i++)a=approach(a,100,8,1/30);for(let i=0;i<60;i++)b=approach(b,100,8,1/60);assert.ok(Math.abs(a-b)<1e-9);assert.ok(a>99&&a<=100);});
+test('paw tap returns to rest and arms remain attached to shoulders',()=>{assert.equal(tapAge(-1),0);assert.equal(tapAge(1),0);assert.equal(tapAge(0),0);assert.ok(tapAge(.115)>.99);assert.match(armPath('right',285,282),/^M 229 224 Q/);assert.match(armPath('left',100,283),/^M 139 224 Q/);});

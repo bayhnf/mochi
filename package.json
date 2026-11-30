@@ -1,0 +1,112 @@
+{
+  "name": "mochi-companion",
+  "productName": "Mochi",
+  "version": "1.0.0",
+  "description": "A tiny 3D desktop cat companion that types, clicks, naps, and keeps you company while you work.",
+  "author": "Bayu Hanafi",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bayhnf/mochi.git"
+  },
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "build:3d": "esbuild preview/cat.js --bundle --minify --outfile=preview/bundle.js && esbuild app/mochi3d-entry.js --bundle --minify --outfile=app/mochi3d.bundle.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "uiohook-napi": "1.5.5"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "com.bayhnf.mochi",
+    "productName": "Mochi",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "app/**",
+      "!app/mochi3d-entry.js",
+      "helpers/**",
+      "package.json"
+    ],
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "Mochi ${version}",
+      "artifactName": "Mochi-${version}-${arch}.dmg"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mochi",
+      "artifactName": "Mochi-Setup-${version}-x64.exe"
+    },
+    "portable": {
+      "artifactName": "Mochi-Portable-${version}-x64.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Game",
+      "executableName": "mochi"
+    },
+    "npmRebuild": false,
+    "extraResources": [
+      {
+        "from": "helpers/linux-input.py",
+        "to": "helpers/linux-input.py"
+      }
+    ]
+  }
+}

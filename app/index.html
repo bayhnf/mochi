@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>Mochi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="pet">
+    <div class="toolbar">
+      <span class="drag" title="Drag to move Mochi">⠿ Mochi</span>
+      <div class="toolbar-actions">
+        <span id="privacy-pill" class="pill" hidden>Privacy</span>
+        <button type="button" id="menu" aria-label="Mochi settings">•••</button>
+      </div>
+    </div>
+    <div id="stage" aria-label="Mochi, a 3D desktop cat that types and uses the mouse with you"></div>
+    <div id="notice" role="status" hidden>
+      <span id="message"></span>
+      <button type="button" id="enable">Check access</button>
+    </div>
+  </main>
+  <script src="mochi3d.bundle.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

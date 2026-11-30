@@ -1,0 +1,49 @@
+name: Build & Release Mochi
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cmd: npm run dist:mac
+            files: |
+              release/*.dmg
+              release/*.zip
+          - os: windows-latest
+            cmd: npm run dist:win
+            files: |
+              release/*.exe
+          - os: ubuntu-latest
+            cmd: npx electron-builder --linux
+            files: |
+              release/*.AppImage
+              release/*.tar.gz
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:3d
+      - run: npm test
+      - run: ${{ matrix.cmd }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mochi-${{ matrix.os }}
+          path: ${{ matrix.files }}
