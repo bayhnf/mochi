@@ -39,9 +39,12 @@ function createMacInput(native, emit, options = {}) {
     },
     stop() {
       if (!active) return;
-      native.stop();
-      for (const [name, fn] of Object.entries(handlers)) native.off(name, fn);
-      active = false;
+      try {
+        native.stop();
+      } finally {
+        for (const [name, fn] of Object.entries(handlers)) native.off(name, fn);
+        active = false;
+      }
     },
   };
 }

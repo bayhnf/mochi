@@ -1,10 +1,11 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, screen, systemPreferences, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, screen, systemPreferences, shell, globalShortcut, powerMonitor } = require('electron');
 const { fork, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { validActivity } = require('./activity.cjs');
 const { createMacInput, permissionAction } = require('./mac-input.cjs');
+const { detectMacSecureInput } = require('./mac-secure-input.cjs');
 
 // Use XWayland for the transparent floating window; Linux input uses evdev independently.
 if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -36,7 +37,8 @@ const VALID_COATS = new Set(COAT_OPTIONS.map(([id]) => id));
 const VALID_KEY_THEMES = new Set(KEY_THEME_OPTIONS.map(([id]) => id));
 
 let win, tray, hook, settings, paused = false, locked = false, status = 'local', quitting = false;
-let lastMoveSend = 0, macInput = null, permissionTimer = null, cursorTimer = null, lastCursor = null;
+let lastMoveSend = 0, macInput = null, permissionTimer = null, cursorTimer = null, secureTimer = null, lastCursor = null;
+let secureInput = null;
 
 const config = () => path.join(app.getPath('userData'), 'preferences.json');
 function save() {
@@ -47,11 +49,24 @@ function state() {
   if (process.argv.includes('--diagnostics')) {
     fs.writeFileSync(
       path.join(app.getPath('userData'), 'diagnostics.json'),
-      JSON.stringify({ status, paused, platform: process.platform, version: app.getVersion(), coat: settings.coat })
+      JSON.stringify({ status, paused, platform: process.platform, version: app.getVersion(), coat: settings.coat, secureInput })
     );
   }
   if (win && !win.isDestroyed()) {
-    win.webContents.send('state', { ...settings, status, paused, locked, platform: process.platform });
+    win.webContents.send('state', { ...settings, status, paused, locked, secureInput, platform: process.platform });
+  }
+}
+
+async function refreshSecureInput() {
+  if (process.platform !== 'darwin' || paused || status !== 'global') {
+    if (secureInput !== null) { secureInput = null; state(); }
+    return;
+  }
+  const next = await detectMacSecureInput();
+  const changed = (next?.pid || null) !== (secureInput?.pid || null) || (next?.app || null) !== (secureInput?.app || null);
+  if (changed) {
+    secureInput = next;
+    state();
   }
 }
 
@@ -144,7 +159,14 @@ function togglePrivacy() {
 function menu() {
   return Menu.buildFromTemplate([
     { label: 'Mochi 3D · your desk companion', enabled: false },
-    { label: status === 'global' ? 'Desktop input active' : 'Desktop input not active', enabled: false },
+    {
+      label: status !== 'global'
+        ? 'Desktop input not active'
+        : secureInput
+          ? `Keyboard blocked by Secure Input (${secureInput.app})`
+          : 'Desktop input active',
+      enabled: false,
+    },
     { type: 'separator' },
     {
       label: 'Cat Coat',
@@ -303,7 +325,7 @@ if (!app.requestSingleInstanceLock()) {
       globalShortcut.register('CommandOrControl+Alt+P', togglePrivacy);
     } catch {}
 
-    ipcMain.on('ready', () => { state(); start(); });
+    ipcMain.on('ready', () => { state(); start(); refreshSecureInput(); });
 
     if (process.platform === 'darwin') {
       permissionTimer = setInterval(() => {
@@ -316,6 +338,17 @@ if (!app.requestSingleInstanceLock()) {
         else if (action === 'stop') { stop(); if (!paused) { status = 'permission'; state(); } }
         else if (action === 'permission' && status !== 'permission') { status = 'permission'; state(); }
       }, 1800);
+
+      secureTimer = setInterval(() => { refreshSecureInput(); }, 2500);
+
+      const recoverHookAfterWake = () => {
+        if (paused || !systemPreferences.isTrustedAccessibilityClient(false)) return;
+        stop();
+        start();
+        refreshSecureInput();
+      };
+      powerMonitor.on('resume', recoverHookAfterWake);
+      powerMonitor.on('unlock-screen', recoverHookAfterWake);
     }
 
     if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -344,6 +377,7 @@ if (!app.requestSingleInstanceLock()) {
       } else {
         stop();
         start();
+        refreshSecureInput();
       }
     });
     if (process.platform === 'darwin') app.dock.hide();
@@ -356,6 +390,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     clearInterval(permissionTimer);
     clearInterval(cursorTimer);
+    clearInterval(secureTimer);
     stop();
   });
   app.on('window-all-closed', () => app.quit());

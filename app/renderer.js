@@ -61,6 +61,7 @@
   bridge?.onState(s => {
     paused = !!s.paused;
     globalInput = s.status === 'global';
+    const secureApp = !paused && globalInput && s.secureInput ? (s.secureInput.app || 'another app') : null;
     cat.setOptions({
       coat: s.coat || 'calico',
       keyTheme: s.keyTheme || 'cream',
@@ -69,22 +70,24 @@
       showKeyboard: s.showKeyboard !== false,
       showMouse: s.showMouse !== false,
       showKeyChips: !s.privacy,
-      interactive: !globalInput,
+      interactive: !globalInput || !!secureApp,
     });
 
     privacyPill.hidden = !s.privacy;
-    notice.hidden = globalInput && !paused;
+    notice.hidden = globalInput && !paused && !secureApp;
     enableBtn.hidden = paused;
     message.textContent = paused
       ? 'Mochi is taking a break.'
-      : s.status === 'permission'
-        ? 'Mouse active · waiting for keyboard permission'
-        : s.status === 'starting'
-          ? 'Connecting keyboard input…'
-          : s.status === 'unavailable'
-            ? 'Keyboard input unavailable.'
-            : 'Starting Mochi…';
-    enableBtn.textContent = s.status === 'permission' ? 'Grant access' : 'Retry';
+      : secureApp
+        ? `Keyboard blocked by macOS Secure Input (${secureApp})`
+        : s.status === 'permission'
+          ? 'Mouse active · waiting for keyboard permission'
+          : s.status === 'starting'
+            ? 'Connecting keyboard input…'
+            : s.status === 'unavailable'
+              ? 'Keyboard input unavailable.'
+              : 'Starting Mochi…';
+    enableBtn.textContent = secureApp ? 'Check' : s.status === 'permission' ? 'Grant access' : 'Retry';
 
     if (paused) cat.clearInputs();
   });
