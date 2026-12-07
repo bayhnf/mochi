@@ -56,6 +56,7 @@
     else if (cmd === 'wake') cat.triggerWake();
     else if (cmd === 'demo') cat.triggerDemo();
     else if (cmd === 'combo') cat.triggerComboDemo();
+    else if (cmd === 'clear') cat.clearInputs();
   });
 
   bridge?.onState(s => {
@@ -89,7 +90,7 @@
               : 'Starting Mochi…';
     enableBtn.textContent = secureApp ? 'Check' : s.status === 'permission' ? 'Grant access' : 'Retry';
 
-    if (paused) cat.clearInputs();
+    if (paused || secureApp) cat.clearInputs();
   });
 
   bridge?.ready();

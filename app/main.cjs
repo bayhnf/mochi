@@ -65,7 +65,9 @@ async function refreshSecureInput() {
   const next = await detectMacSecureInput();
   const changed = (next?.pid || null) !== (secureInput?.pid || null) || (next?.app || null) !== (secureInput?.app || null);
   if (changed) {
+    const wasBlocked = !!secureInput;
     secureInput = next;
+    if (!wasBlocked && secureInput) sendCommand('clear');
     state();
   }
 }
@@ -88,6 +90,7 @@ function stop() {
   if (macInput) { macInput.stop(); macInput = null; }
   if (hook) { hook.removeAllListeners('exit'); hook.kill(); hook = null; }
   status = 'local';
+  sendCommand('clear');
   state();
 }
 
@@ -152,6 +155,7 @@ function togglePrivacy() {
   if (hook && hook.connected) {
     try { hook.send({ type: 'privacy', value: !!settings.privacy }); } catch {}
   }
+  if (settings.privacy) sendCommand('clear');
   save();
   state();
 }
@@ -317,8 +321,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin') trayImg.setTemplateImage(true);
     tray = new Tray(trayImg);
     tray.setToolTip('Mochi 3D — your desk companion');
-    tray.on('click', () => tray.popUpContextMenu(menu()));
-    tray.on('right-click', () => tray.popUpContextMenu(menu()));
+    tray.on('click', () => { sendCommand('clear'); tray.popUpContextMenu(menu()); });
+    tray.on('right-click', () => { sendCommand('clear'); tray.popUpContextMenu(menu()); });
 
     try {
       globalShortcut.register('CommandOrControl+Alt+L', toggleLock);
@@ -369,7 +373,7 @@ if (!app.requestSingleInstanceLock()) {
       }, 36);
     }
 
-    ipcMain.on('menu', () => menu().popup({ window: win }));
+    ipcMain.on('menu', () => { sendCommand('clear'); menu().popup({ window: win }); });
     ipcMain.on('enable', () => {
       if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false)) {
         systemPreferences.isTrustedAccessibilityClient(true);

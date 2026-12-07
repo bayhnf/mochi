@@ -250,6 +250,11 @@ const LEFT_HAND_CODES = new Set([
   'ControlLeft', 'AltLeft', 'MetaLeft',
 ]);
 
+const MODIFIER_CODES = new Set([
+  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight',
+  'MetaLeft', 'MetaRight', 'CapsLock',
+]);
+
 const LEFT_POOL = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyZ', 'KeyX', 'KeyC', 'KeyV'];
 const RIGHT_POOL = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyN', 'KeyM', 'Comma', 'Period'];
 
@@ -1585,9 +1590,17 @@ export function createMochiCat(container, initialOptions = {}) {
     statusText: '',
   };
 
-  const heldKeys = new Set();
+  const heldKeys = new Map();
   const heldBySide = { left: [], right: [] }; // screen sides: 'right' = user left hand, 'left' = user right hand
   let demoTimers = [];
+
+  function isKeyObjHeld(keyObj) {
+    if (!keyObj) return false;
+    for (const info of heldKeys.values()) {
+      if (info.keyObj === keyObj) return true;
+    }
+    return false;
+  }
 
   function setStatus(msg) {
     if (msg !== state.statusText) {
@@ -1611,9 +1624,13 @@ export function createMochiCat(container, initialOptions = {}) {
 
   function pressKey(code, explicitHand = null) {
     const now = performance.now();
-    if (code && heldKeys.has(code)) return;
+    if (code && heldKeys.has(code)) {
+      const held = heldKeys.get(code);
+      // Refresh non-modifier keys on OS repeat; keep fixed age on modifiers because macOS FlagsChanged drops keyup on shortcuts.
+      if (!held.isModifier) held.touchedAt = now;
+      return;
+    }
     wake(true);
-    if (code) heldKeys.add(code);
     state.typingAt = now;
     state.typingEnergy = Math.min(1, state.typingEnergy + 0.28);
 
@@ -1643,6 +1660,15 @@ export function createMochiCat(container, initialOptions = {}) {
     }
 
     const keyObj = keyByCode.get(resolvedCode) || keyByCode.get(screenSide === 'right' ? 'KeyF' : 'KeyJ');
+    if (code) {
+      heldKeys.set(code, {
+        heldAt: now,
+        touchedAt: now,
+        isModifier: MODIFIER_CODES.has(code),
+        keyObj,
+        screenSide,
+      });
+    }
     const p = paws[screenSide];
     p.from.copy(p.pos);
     p.goal.copy(keyObj.p);
@@ -1656,6 +1682,7 @@ export function createMochiCat(container, initialOptions = {}) {
     p.held = !!code;
     p.pendingChip = code || null;
     keyObj.down = true;
+    keyObj.downAt = now;
     keyObj.glow = 1;
 
     if (code) {
@@ -1680,20 +1707,21 @@ export function createMochiCat(container, initialOptions = {}) {
     // If tap came from privacy/hand-only signal without keyup, auto-release cleanly
     if (!code) {
       setTimeout(() => {
-        keyObj.down = false;
-        if (p.key === keyObj) p.held = false;
+        if (!isKeyObjHeld(keyObj)) keyObj.down = false;
+        if (p.key === keyObj && heldBySide[screenSide].length === 0) p.held = false;
       }, 115);
     }
   }
 
   function releaseKey(code) {
+    const heldInfo = heldKeys.get(code);
     heldKeys.delete(code);
     const now = performance.now();
     for (const chip of keyChips) {
       if (chip.code === code && !chip.release) chip.release = now;
     }
-    const keyObj = keyByCode.get(code);
-    if (keyObj) keyObj.down = false;
+    const keyObj = heldInfo?.keyObj || keyByCode.get(code);
+    if (keyObj && !isKeyObjHeld(keyObj)) keyObj.down = false;
 
     for (const side of ['left', 'right']) {
       const stack = heldBySide[side];
@@ -1703,7 +1731,7 @@ export function createMochiCat(container, initialOptions = {}) {
       if (stack.length > 0) {
         // Still holding another key on this hand (e.g. holding W while releasing D) -> smoothly keep pressing it!
         const fallbackCode = stack[stack.length - 1];
-        const fallbackKey = keyByCode.get(fallbackCode);
+        const fallbackKey = (heldKeys.get(fallbackCode)?.keyObj) || keyByCode.get(fallbackCode);
         if (fallbackKey) {
           p.key = fallbackKey;
           p.goal.copy(fallbackKey.p);
@@ -1711,16 +1739,25 @@ export function createMochiCat(container, initialOptions = {}) {
           p.goal.y += 0.135;
           p.held = true;
         }
-      } else if (p.key === keyObj || !heldKeys.size) {
+      } else {
         p.held = false;
       }
     }
   }
 
   function clearInputs() {
-    for (const code of [...heldKeys]) releaseKey(code);
+    for (const code of [...heldKeys.keys()]) releaseKey(code);
     heldBySide.left.length = 0;
     heldBySide.right.length = 0;
+    paws.left.held = false;
+    paws.right.held = false;
+    paws.left.pendingChip = null;
+    paws.right.pendingChip = null;
+    for (const k of keyList) k.down = false;
+    const now = performance.now();
+    for (const chip of keyChips) {
+      if (!chip.release) chip.release = now;
+    }
     state.mouseDown = false;
     state.mouseLeftDown = false;
     state.mouseRightDown = false;
@@ -2016,10 +2053,17 @@ export function createMochiCat(container, initialOptions = {}) {
     const licking = grooming && groomAge > 0.65 && groomAge < 3.85;
     const lickWave = licking ? Math.max(0, Math.sin((groomAge - 0.65) * Math.PI * 4.6)) : 0;
 
-    // Auto-clear stale mouseDown if a system menu/drag swallowed mouseup and mouse has been still > 3.5s
-    if (state.mouseDown && (now - Math.max(state.mouseDownAt, state.mouseMovedAt, state.scrollAt)) > 3500) {
-      state.mouseDown = state.mouseLeftDown = state.mouseRightDown = state.mouseMidDown = false;
+    // Auto-expire missed keyups (e.g., macOS shortcuts, Secure Input, focus loss)
+    for (const [code, info] of [...heldKeys.entries()]) {
+      const staleMs = info.isModifier ? 2200 : 8000;
+      if (now - info.touchedAt > staleMs) releaseKey(code);
     }
+
+    // Auto-clear stale mouse button states if a system menu/drag swallowed mouseup
+    if (state.mouseLeftDown && (now - state.leftClickAt) > 4000) state.mouseLeftDown = false;
+    if (state.mouseRightDown && (now - state.rightClickAt) > 4000) state.mouseRightDown = false;
+    if (state.mouseMidDown && (now - state.midClickAt) > 4000) state.mouseMidDown = false;
+    state.mouseDown = state.mouseLeftDown || state.mouseRightDown || state.mouseMidDown;
 
     const rightHandHoldingKey = heldBySide.left.length > 0; // screen-left = user's right hand
     const leftHandHoldingKey = heldBySide.right.length > 0; // screen-right = user's left hand
@@ -2284,7 +2328,7 @@ export function createMochiCat(container, initialOptions = {}) {
         const hop = Math.max(0.08, baseArc - elevPenalty);
         p.pos.y += Math.sin(u * Math.PI) * hop;
         p.squash = u > 0.70 ? Math.sin(((u - 0.70) / 0.30) * Math.PI) * 0.16 : 0;
-      } else if ((sideHoldingKey || (p.held && now - state.typingAt < 2500)) && opts.showKeyboard) {
+      } else if ((sideHoldingKey || (p.held && now - state.typingAt < 200)) && opts.showKeyboard) {
         p.pos.lerp(p.goal, ease(24));
         p.squash += (0.09 - p.squash) * ease(18);
       } else if (side === 'right' && grooming) {
@@ -2361,6 +2405,7 @@ export function createMochiCat(container, initialOptions = {}) {
 
     // Keycap Spring Depression & Emissive Backlight Glow
     for (const k of keyList) {
+      if (k.down && now - (k.downAt || 0) > 160 && !isKeyObjHeld(k)) k.down = false;
       const targetY = k.down ? k.yRest - 0.042 : k.yRest;
       k.cap.position.y += (targetY - k.cap.position.y) * ease(30);
       k.glow = k.down ? 1 : k.glow * Math.exp(-9 * dt);
@@ -2424,6 +2469,9 @@ export function createMochiCat(container, initialOptions = {}) {
     // Update Floating Keycap Chips
     for (let i = keyChips.length - 1; i >= 0; i--) {
       const chip = keyChips[i];
+      if (!chip.release && (!heldKeys.has(chip.code) || (now - chip.born > 1800) || opts.privacyMode || !opts.showKeyboard || !opts.showKeyChips)) {
+        chip.release = now;
+      }
       const fade = chip.release ? clamp((now - chip.release) / 260, 0, 1) : 0;
       if (fade >= 1) {
         chip.el.remove();
@@ -2453,9 +2501,21 @@ export function createMochiCat(container, initialOptions = {}) {
     setCoat(coatId) { applyCoat(coatId); },
     setKeyTheme(themeId) { applyKeyTheme(themeId); },
     setOptions(patch = {}) {
+      const prevPrivacy = opts.privacyMode;
+      const prevKeyboard = opts.showKeyboard;
+      const prevMouse = opts.showMouse;
       Object.assign(opts, patch);
       if (patch.coat) applyCoat(patch.coat);
       if (patch.keyTheme) applyKeyTheme(patch.keyTheme);
+      if ((!prevPrivacy && opts.privacyMode) || (prevKeyboard && !opts.showKeyboard)) {
+        for (const code of [...heldKeys.keys()]) releaseKey(code);
+        heldBySide.left.length = 0;
+        heldBySide.right.length = 0;
+        for (const k of keyList) k.down = false;
+      }
+      if (prevMouse && !opts.showMouse) {
+        state.mouseDown = state.mouseLeftDown = state.mouseRightDown = state.mouseMidDown = false;
+      }
     },
     pressKey,
     releaseKey,
