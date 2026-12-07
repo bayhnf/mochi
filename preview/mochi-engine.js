@@ -861,7 +861,7 @@ export function createMochiCat(container, initialOptions = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -1916,10 +1916,14 @@ export function createMochiCat(container, initialOptions = {}) {
     if (e.target && e.target.closest && e.target.closest('button,input,select,textarea') && (e.code === 'Space' || e.code === 'Enter')) return;
     if (e.code === 'Space') e.preventDefault();
     if (state.demo) stopDemo();
-    pressKey(e.code);
+    if (opts.privacyMode) {
+      pressKey(null, LEFT_HAND_CODES.has(e.code) ? 'left' : 'right');
+    } else {
+      pressKey(e.code);
+    }
   };
   const onKeyUp = e => {
-    if (!opts.interactive) return;
+    if (!opts.interactive && !heldKeys.has(e.code)) return;
     releaseKey(e.code);
   };
   const onPointerMove = e => {
@@ -1973,9 +1977,14 @@ export function createMochiCat(container, initialOptions = {}) {
     triggerScroll(e.deltaY);
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) clearInputs();
+  };
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', clearInputs);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pointermove', onPointerMove);
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('contextmenu', onCanvasContextMenu);
@@ -2003,6 +2012,7 @@ export function createMochiCat(container, initialOptions = {}) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shoulder = v(), tmp = v(), proj = v();
   let rafId = 0;
+  let frameCount = 0;
   let disposed = false;
 
   function projectToPx(worldPt) {
@@ -2491,6 +2501,7 @@ export function createMochiCat(container, initialOptions = {}) {
       setStatus('Type anything, move your mouse, or pet Mochi’s head');
     }
 
+    frameCount++;
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(frame);
   }
@@ -2545,6 +2556,46 @@ export function createMochiCat(container, initialOptions = {}) {
     clearInputs,
     getCoat: () => currentCoat.id,
     getKeyTheme: () => Object.keys(KEY_THEMES).find(k => KEY_THEMES[k] === currentKeyTheme) || 'cream',
+    getState() {
+      return {
+        coat: currentCoat.id,
+        keyTheme: Object.keys(KEY_THEMES).find(k => KEY_THEMES[k] === currentKeyTheme) || 'cream',
+        heldKeys: [...heldKeys.keys()],
+        heldBySide: { left: [...heldBySide.left], right: [...heldBySide.right] },
+        depressedKeys: keyList.filter(k => k.down).map(k => k.code),
+        activeChips: keyChips.length,
+        mouseDown: state.mouseDown,
+        mouseLeftDown: state.mouseLeftDown,
+        mouseRightDown: state.mouseRightDown,
+        mouseMidDown: state.mouseMidDown,
+        mouseBlend: state.mouseBlend,
+        comboBlend: state.comboBlend,
+        sleepBlend: state.sleepBlend,
+        drowsyBlend: state.drowsyBlend,
+        groomBlend: state.groomBlend,
+        daydreamBlend: state.daydreamBlend,
+        petBlend: state.petBlend,
+        idleMode: state.idleMode,
+        sleeping: state.forceSleep || (performance.now() - state.lastInput) > opts.sleepSeconds * 1000,
+        privacyMode: !!opts.privacyMode,
+        showKeyboard: !!opts.showKeyboard,
+        showMouse: !!opts.showMouse,
+        interactive: !!opts.interactive,
+        paws: {
+          left: { x: paws.left.pos.x, y: paws.left.pos.y, z: paws.left.pos.z, held: paws.left.held },
+          right: { x: paws.right.pos.x, y: paws.right.pos.y, z: paws.right.pos.z, held: paws.right.held },
+        },
+        torso: {
+          x: torso.position.x,
+          y: torso.position.y,
+          rotX: torso.rotation.x,
+          rotY: torso.rotation.y,
+          rotZ: torso.rotation.z,
+        },
+        canvasSize: { width, height },
+        renderedFrames: frameCount,
+      };
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
@@ -2553,6 +2604,7 @@ export function createMochiCat(container, initialOptions = {}) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearInputs);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('contextmenu', onCanvasContextMenu);

@@ -18,5 +18,11 @@ class CapabilityTests(unittest.TestCase):
         bitmap = ' '.join([hex(1 << bit)[2:]] + ['0'] * index)
         self.assertTrue(adapter.bitmap_has(bitmap, 272))
         self.assertFalse(adapter.bitmap_has(bitmap, 30))
+    def test_mouse_button_press_and_release(self):
+        self.assertEqual(adapter.mouse_button_event(272, 1), ('click', {'button': 'left'}))
+        self.assertEqual(adapter.mouse_button_event(272, 0), ('mouseup', {'button': 'left'}))
+        self.assertEqual(adapter.mouse_button_event(273, 1), ('click', {'button': 'right'}))
+        self.assertEqual(adapter.mouse_button_event(274, 0), ('mouseup', {'button': 'middle'}))
+        self.assertIsNone(adapter.mouse_button_event(272, 2))
 
 if __name__ == '__main__': unittest.main()

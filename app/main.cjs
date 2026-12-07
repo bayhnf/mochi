@@ -6,6 +6,7 @@ const readline = require('node:readline');
 const { validActivity } = require('./activity.cjs');
 const { createMacInput, permissionAction } = require('./mac-input.cjs');
 const { detectMacSecureInput } = require('./mac-secure-input.cjs');
+const { resolveWindowPosition } = require('./window-bounds.cjs');
 
 // Use XWayland for the transparent floating window; Linux input uses evdev independently.
 if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -47,10 +48,21 @@ function save() {
 
 function state() {
   if (process.argv.includes('--diagnostics')) {
-    fs.writeFileSync(
-      path.join(app.getPath('userData'), 'diagnostics.json'),
-      JSON.stringify({ status, paused, platform: process.platform, version: app.getVersion(), coat: settings.coat, secureInput })
-    );
+    try {
+      fs.mkdirSync(app.getPath('userData'), { recursive: true });
+      fs.writeFileSync(
+        path.join(app.getPath('userData'), 'diagnostics.json'),
+        JSON.stringify({
+          status,
+          paused,
+          platform: process.platform,
+          version: app.getVersion(),
+          coat: settings.coat,
+          secureInput,
+          bounds: win && !win.isDestroyed() ? win.getBounds() : null,
+        })
+      );
+    } catch {}
   }
   if (win && !win.isDestroyed()) {
     win.webContents.send('state', { ...settings, status, paused, locked, secureInput, platform: process.platform });
@@ -63,6 +75,7 @@ async function refreshSecureInput() {
     return;
   }
   const next = await detectMacSecureInput();
+  if (quitting || paused || status !== 'global') return;
   const changed = (next?.pid || null) !== (secureInput?.pid || null) || (next?.app || null) !== (secureInput?.app || null);
   if (changed) {
     const wasBlocked = !!secureInput;
@@ -83,7 +96,7 @@ function activity(a) {
     if (now - lastMoveSend < 25) return;
     lastMoveSend = now;
   }
-  win?.webContents.send('activity', a);
+  if (win && !win.isDestroyed()) win.webContents.send('activity', a);
 }
 
 function stop() {
@@ -198,7 +211,7 @@ function menu() {
         checked: settings.scale === scale,
         click: () => {
           settings.scale = scale;
-          win.setSize(Math.round(420 * scale), Math.round(360 * scale));
+          if (win && !win.isDestroyed()) win.setSize(Math.round(420 * scale), Math.round(360 * scale));
           save();
           state();
         },
@@ -234,6 +247,7 @@ function menu() {
     {
       label: 'Reset to Bottom-Left',
       click: () => {
+        if (!win || win.isDestroyed()) return;
         const a = screen.getPrimaryDisplay().workArea;
         const [w, h] = win.getSize();
         const x = a.x + 18;
@@ -255,7 +269,9 @@ function menu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => win?.show());
+  app.on('second-instance', () => {
+    if (win && !win.isDestroyed()) win.show();
+  });
   app.whenReady().then(() => {
     settings = {
       coat: 'calico',
@@ -281,8 +297,13 @@ if (!app.requestSingleInstanceLock()) {
     const a = screen.getPrimaryDisplay().workArea;
     const w = Math.round(420 * settings.scale);
     const h = Math.round(360 * settings.scale);
-    const startX = Number.isFinite(settings.x) ? settings.x : a.x + 18;
-    const startY = Number.isFinite(settings.y) ? settings.y : a.y + a.height - h - 18;
+    const { x: startX, y: startY } = resolveWindowPosition({
+      saved: settings,
+      width: w,
+      height: h,
+      displays: screen.getAllDisplays(),
+      primaryWorkArea: a,
+    });
 
     win = new BrowserWindow({
       width: w,
@@ -373,7 +394,11 @@ if (!app.requestSingleInstanceLock()) {
       }, 36);
     }
 
-    ipcMain.on('menu', () => { sendCommand('clear'); menu().popup({ window: win }); });
+    ipcMain.on('menu', () => {
+      if (!win || win.isDestroyed()) return;
+      sendCommand('clear');
+      menu().popup({ window: win });
+    });
     ipcMain.on('enable', () => {
       if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false)) {
         systemPreferences.isTrustedAccessibilityClient(true);

@@ -13,6 +13,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
+    "test:py": "python3 test/linux-input.test.py",
+    "test:e2e": "node test/run-e2e.cjs",
     "build:3d": "esbuild preview/cat.js --bundle --minify --outfile=preview/bundle.js && esbuild app/mochi3d-entry.js --bundle --minify --outfile=app/mochi3d.bundle.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",

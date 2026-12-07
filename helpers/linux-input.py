@@ -13,6 +13,16 @@ def bitmap_has(text, code):
     index, bit = divmod(code, width)
     return index < len(words) and bool(int(words[index], 16) & (1 << bit))
 
+def mouse_button_event(code, value):
+    if not (272 <= code <= 279):
+        return None
+    button = 'right' if code == 273 else 'middle' if code == 274 else 'left'
+    if value == 1:
+        return ('click', {'button': button})
+    if value == 0:
+        return ('mouseup', {'button': button})
+    return None
+
 def run():
     devices, buffers = {}, {}
     last_scan = last_move = 0
@@ -50,9 +60,14 @@ def run():
                 while len(data)-offset >= EVENT.size:
                     _, _, kind, code, value = EVENT.unpack_from(data,offset)
                     offset += EVENT.size
-                    if kind == 1 and value in (1,2):
-                        if code < 256: emit('key', hand='left' if code in LEFT else 'right')
-                        elif 272 <= code <= 279: emit('click')
+                    if kind == 1:
+                        if code < 256 and value in (1, 2):
+                            emit('key', hand='left' if code in LEFT else 'right')
+                        elif 272 <= code <= 279:
+                            btn_evt = mouse_button_event(code, value)
+                            if btn_evt:
+                                kind_name, payload = btn_evt
+                                emit(kind_name, **payload)
                     elif kind in (2,3) and time.monotonic()-last_move > .04:
                         last_move = time.monotonic()
                         emit('scroll' if kind == 2 and code in (6,8,11,12) else 'move')

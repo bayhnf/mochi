@@ -20,6 +20,7 @@
     showKeyChips: true,
     interactive: true,
   });
+  if (new URLSearchParams(location.search).has('e2e')) window.__mochi = cat;
 
   function handleActivity(a) {
     if (paused || !a) return;
